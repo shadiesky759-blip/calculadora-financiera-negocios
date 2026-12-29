@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculadora financiera para pequeños negocios</title>
+<meta name="description" content="Calcula cuotas de préstamos, punto de equilibrio, VAN, TIR y ahorro en soles.">
+<style>
+:root{
+  color-scheme:light;
+  --fondo:#eef2f5; --panel:#ffffff; --tinta:#14252f; --suave:#526570; --linea:#d3dce2; --borde:#80919c;
+  --principal:#1d4ed8; --serie1:#2563eb; --serie2:#d97706; --error:#b42318; --bien:#146c43;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--tinta);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.marco{max-width:1080px;margin:0 auto;padding:0 20px}
+header{padding:32px 0 20px}
+h1{margin:0 0 4px;font-size:clamp(1.6rem,4vw,2.2rem);line-height:1.15;letter-spacing:-.02em;text-wrap:balance}
+header p{margin:0;color:var(--suave);max-width:60ch}
+[role=tablist]{display:flex;flex-wrap:wrap;gap:0 24px;border-bottom:1px solid var(--linea)}
+[role=tab]{font:inherit;font-weight:600;background:none;border:0;border-bottom:3px solid transparent;padding:12px 0;color:var(--suave);cursor:pointer}
+[role=tab]:hover{color:var(--tinta)}
+[role=tab][aria-selected=true]{color:var(--principal);border-color:var(--principal)}
+:focus-visible{outline:3px solid #93b4fb;outline-offset:2px}
+section{display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);gap:24px;padding:24px 0;align-items:start}
+section[hidden]{display:none}
+form,.resultado{background:var(--panel);border:1px solid var(--linea);border-radius:8px;padding:20px;min-width:0}
+h2{font-size:1.15rem;margin:0 0 4px}
+h3{font-size:1rem;margin:28px 0 8px}
+.nota{color:var(--suave);font-size:.9rem;margin:0 0 16px}
+.campo{margin-bottom:16px}
+label{display:block;font-weight:600;font-size:.92rem;margin-bottom:4px}
+input{width:100%;font:inherit;font-variant-numeric:tabular-nums;color:inherit;background:#fff;padding:9px 11px;border:1px solid var(--borde);border-radius:6px}
+input[aria-invalid=true]{border-color:var(--error);box-shadow:0 0 0 1px var(--error)}
+.error{color:var(--error);font-size:.86rem;margin:4px 0 0}
+.error:empty{display:none}
+.boton{font:inherit;font-size:.92rem;font-weight:600;color:var(--principal);background:#fff;border:1px solid var(--borde);border-radius:6px;padding:8px 12px;cursor:pointer}
+.boton:hover{background:#eef3ff}
+.boton:disabled{color:var(--suave);cursor:not-allowed;background:#f4f6f8}
+.botones{display:flex;flex-wrap:wrap;gap:8px}
+.principal span{color:var(--suave);display:block}
+.principal strong{display:block;font-size:clamp(2rem,6vw,2.8rem);line-height:1.15;letter-spacing:-.02em;overflow-wrap:anywhere}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 24px;margin:20px 0 0;padding-top:16px;border-top:1px solid var(--linea)}
+dt{color:var(--suave);font-size:.88rem}
+dd{margin:0;font-weight:650;font-size:1.08rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.frase{margin:16px 0 0;max-width:65ch}
+.frase b.si{color:var(--bien)} .frase b.no{color:var(--error)}
+.tabla{max-height:380px;overflow:auto;border:1px solid var(--linea);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:.9rem;font-variant-numeric:tabular-nums}
+th,td{padding:7px 12px;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{position:sticky;top:0;background:#e6ecf0}
+tbody tr+tr td{border-top:1px solid #e8edf0}
+.leyenda{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.88rem;margin-bottom:4px}
+.leyenda i{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.grafico{position:relative}
+.grafico svg{display:block;width:100%;touch-action:pan-y}
+.grafico text{font-size:12px;fill:var(--suave)}
+.globo{position:absolute;top:8px;background:var(--tinta);color:#fff;font-size:.82rem;line-height:1.45;border-radius:6px;padding:7px 10px;pointer-events:none;white-space:nowrap}
+footer{border-top:1px solid var(--linea);color:var(--suave);font-size:.9rem;padding:16px 0 32px}
+@media(max-width:760px){
+  .marco{padding:0 16px} header{padding-top:24px}
+  section{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px 0}
+  form,.resultado{padding:16px} [role=tablist]{gap:0 18px}
+}
+@media print{form,[role=tablist]{display:none} section{display:block} .tabla{max-height:none;overflow:visible}}
+</style>
+</head>
+<body>
+<div class="marco">
+<header>
+  <h1>Calculadora financiera para pequeños negocios</h1>
+  <p>Cambia los datos de ejemplo por los tuyos. Los resultados se actualizan al instante.</p>
+</header>
+
+<div role="tablist" aria-label="Calculadoras">
+  <button role="tab" id="tab-prestamo" aria-controls="prestamo" aria-selected="true">Préstamo</button>
+  <button role="tab" id="tab-equilibrio" aria-controls="equilibrio" aria-selected="false" tabindex="-1">Punto de equilibrio</button>
+  <button role="tab" id="tab-van" aria-controls="van" aria-selected="false" tabindex="-1">VAN y TIR</button>
+  <button role="tab" id="tab-ahorro" aria-controls="ahorro" aria-selected="false" tabindex="-1">Ahorro</button>
+</div>
+
+<main>
+<section id="prestamo" role="tabpanel" aria-labelledby="tab-prestamo">
+  <form novalidate>
+    <h2>Datos del préstamo</h2>
+    <p class="nota">Ejemplo: comprar una máquina de coser industrial.</p>
+    <div class="campo"><label for="p-monto">Monto del préstamo (S/)</label><input id="p-monto" type="number" inputmode="decimal" step="any" value="10000"></div>
+    <div class="campo"><label for="p-tea">TEA: tasa efectiva anual (%)</label><input id="p-tea" type="number" inputmode="decimal" step="any" value="30"></div>
+    <div class="campo"><label for="p-meses">Plazo (meses)</label><input id="p-meses" type="number" inputmode="numeric" step="1" value="12"></div>
+  </form>
+  <div class="resultado" aria-live="off"></div>
+</section>
+
+<section id="equilibrio" role="tabpanel" aria-labelledby="tab-equilibrio" hidden>
+  <form novalidate>
+    <h2>Datos del negocio</h2>
+    <p class="nota">Ejemplo: un taller que vende pantalones.</p>
+    <div class="campo"><label for="e-fijos">Costos fijos del mes (S/)</label><input id="e-fijos" type="number" inputmode="decimal" step="any" value="2000"></div>
+    <div class="campo"><label for="e-precio">Precio de venta por unidad (S/)</label><input id="e-precio" type="number" inputmode="decimal" step="any" value="80"></div>
+    <div class="campo"><label for="e-variable">Costo variable por unidad (S/)</label><input id="e-variable" type="number" inputmode="decimal" step="any" value="40"></div>
+  </form>
+  <div class="resultado"></div>
+</section>
+
+<section id="van" role="tabpanel" aria-labelledby="tab-van" hidden>
+  <form novalidate>
+    <h2>Datos del proyecto</h2>
+    <p class="nota">Ejemplo: ampliar el taller. Si en un año pierdes dinero, escribe el flujo en negativo.</p>
+    <div class="campo"><label for="v-inversion">Inversión inicial (S/)</label><input id="v-inversion" type="number" inputmode="decimal" step="any" value="10000"></div>
+    <div class="campo"><label for="v-tasa">Tasa de descuento anual (%)</label><input id="v-tasa" type="number" inputmode="decimal" step="any" value="12"></div>
+    <div id="flujos"></div>
+    <div class="botones">
+      <button type="button" class="boton" id="agregar">Agregar año</button>
+      <button type="button" class="boton" id="quitar">Quitar último</button>
+    </div>
+  </form>
+  <div class="resultado"></div>
+</section>
+
+<section id="ahorro" role="tabpanel" aria-labelledby="tab-ahorro" hidden>
+  <form novalidate>
+    <h2>Datos del ahorro</h2>
+    <p class="nota">Ejemplo: juntar un fondo para el negocio. El aporte se hace al final de cada mes.</p>
+    <div class="campo"><label for="a-inicial">Monto inicial (S/)</label><input id="a-inicial" type="number" inputmode="decimal" step="any" value="1000"></div>
+    <div class="campo"><label for="a-aporte">Aporte mensual (S/)</label><input id="a-aporte" type="number" inputmode="decimal" step="any" value="300"></div>
+    <div class="campo"><label for="a-tasa">Tasa efectiva anual (%)</label><input id="a-tasa" type="number" inputmode="decimal" step="any" value="6"></div>
+    <div class="campo"><label for="a-anios">Tiempo (años)</label><input id="a-anios" type="number" inputmode="numeric" step="1" value="5"></div>
+  </form>
+  <div class="resultado"></div>
+</section>
+</main>
+
+<footer>Los resultados son referenciales. No incluyen comisiones, seguros ni impuestos. Antes de decidir, revisa la TCEA y las condiciones de tu entidad financiera.</footer>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- Fórmulas ---------- */
+const redondear = n => Math.round((n + Number.EPSILON) * 100) / 100;
+
+// TEM = (1 + TEA)^(1/12) - 1
+const tasaMensual = tea => Math.pow(1 + tea / 100, 1 / 12) - 1;
+
+// Método francés: cuota fija. La última cuota se ajusta por los céntimos redondeados.
+function calcularPrestamo(monto, tea, meses) {
+  const i = tasaMensual(tea);
+  const cuota = redondear(i === 0 ? monto / meses : monto * i / (1 - Math.pow(1 + i, -meses)));
+  const filas = [];
+  let saldo = monto, intereses = 0;
+  for (let mes = 1; mes <= meses; mes++) {
+    const interes = redondear(saldo * i);
+    const amortizacion = mes === meses ? saldo : Math.min(saldo, redondear(cuota - interes));
+    saldo = redondear(saldo - amortizacion);
+    intereses = redondear(intereses + interes);
+    filas.push({ mes, cuota: redondear(interes + amortizacion), interes, amortizacion, saldo });
+  }
+  return { i, cuota, intereses, total: redondear(monto + intereses), filas };
+}
+
+function calcularEquilibrio(fijos, precio, variable) {
+  const margen = precio - variable;
+  const exacto = fijos / margen;
+  const unidades = Math.ceil(exacto - 1e-9); // no se venden fracciones de unidad
+  return { margen, exacto, unidades, ventas: unidades * precio };
+}
+
+const calcularVAN = (tasa, flujos) => flujos.reduce((s, f, t) => s + f / Math.pow(1 + tasa, t), 0);
+
+// Busca todas las tasas entre -99 % y 10 000 % que hacen VAN = 0.
+function calcularTIR(flujos) {
+  const raices = [];
+  const pasos = 4000, a = Math.log(0.01), b = Math.log(101);
+  let x0 = Math.exp(a) - 1, y0 = calcularVAN(x0, flujos);
+  for (let k = 1; k <= pasos; k++) {
+    const x1 = Math.exp(a + (b - a) * k / pasos) - 1, y1 = calcularVAN(x1, flujos);
+    if (y1 === 0) raices.push(x1);
+    else if (y0 * y1 < 0) {
+      let bajo = x0, alto = x1, yBajo = y0;
+      for (let j = 0; j < 100; j++) {
+        const medio = (bajo + alto) / 2, y = calcularVAN(medio, flujos);
+        if (y * yBajo > 0) { bajo = medio; yBajo = y; } else alto = medio;
+      }
+      raices.push((bajo + alto) / 2);
+    }
+    x0 = x1; y0 = y1;
+  }
+  return raices;
+}
+
+function calcularAhorro(inicial, aporte, tasa, anios) {
+  const i = tasaMensual(tasa);
+  const puntos = [{ mes: 0, aportado: inicial, saldo: inicial }];
+  let saldo = inicial;
+  for (let mes = 1; mes <= anios * 12; mes++) {
+    saldo = saldo * (1 + i) + aporte;
+    puntos.push({ mes, aportado: inicial + aporte * mes, saldo });
+  }
+  return puntos;
+}
+
+/* ---------- Utilidades de pantalla ---------- */
+const $ = id => document.getElementById(id);
+const numero = (n, dec = 2) => {
+  const t = Math.abs(n).toFixed(dec);
+  const [ent, d] = t.split(".");
+  return ent.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (d ? "." + d : "");
+};
+const soles = n => (redondear(n) < 0 ? "−" : "") + "S/ " + numero(n);
+const solesCorto = n => "S/ " + (n >= 1e6 ? +(n / 1e6).toFixed(2) + " M" : n >= 1e4 ? +(n / 1e3).toFixed(1) + " mil" : numero(n, n % 1 ? 2 : 0));
+const porcentaje = n => (n < 0 && n.toFixed(2) !== "-0.00" ? "−" : "") + numero(n) + " %";
+const plural = (n, uno, varios) => numero(n, 0) + " " + (n === 1 ? uno : varios);
+
+function mostrarError(campo, texto) {
+  let p = campo.parentElement.querySelector(".error");
+  if (!p) {
+    p = document.createElement("p");
+    p.className = "error"; p.id = campo.id + "-error"; p.setAttribute("role", "alert");
+    campo.after(p);
+    campo.setAttribute("aria-describedby", p.id);
+  }
+  if (p.textContent !== texto) p.textContent = texto;
+  campo.setAttribute("aria-invalid", texto ? "true" : "false");
+}
+
+// Devuelve el número, o null si el dato no es válido.
+function leer(id, { min = 0, max = 1e9, mayorQueCero = false, entero = false } = {}) {
+  const campo = $(id), v = campo.valueAsNumber;
+  let e = "";
+  if (!Number.isFinite(v)) e = "Escribe un número.";
+  else if (mayorQueCero && v <= 0) e = "Debe ser mayor que 0.";
+  else if (v < min) e = min === 0 ? "No puede ser negativo." : "El mínimo es " + (min < 0 ? "−" : "") + numero(min, 0) + ".";
+  else if (v > max) e = "El máximo es " + numero(max, 0) + ".";
+  else if (entero && !Number.isInteger(v)) e = "Escribe un número entero, sin decimales.";
+  mostrarError(campo, e);
+  return e ? null : v;
+}
+
+const salida = id => $(id).querySelector(".resultado");
+const pendiente = id => { salida(id).innerHTML = '<h2>Resultado</h2><p class="nota">Corrige los campos marcados para ver el resultado.</p>'; };
+const principal = (titulo, valor) => `<div class="principal"><span>${titulo}</span><strong>${valor}</strong></div>`;
+const datos = pares => "<dl>" + pares.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("") + "</dl>";
+const tabla = (nombre, cabeza, filas) =>
+  `<div class="tabla" tabindex="0" role="region" aria-label="${nombre}"><table><thead><tr>${cabeza.map(c => `<th scope="col">${c}</th>`).join("")}</tr></thead><tbody>${filas.map(f => `<tr>${f.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+
+/* ---------- Gráfico de líneas ---------- */
+function pasoBonito(max, n) {
+  const bruto = max / n, base = Math.pow(10, Math.floor(Math.log10(bruto))), r = bruto / base;
+  return (r <= 1 ? 1 : r <= 2 ? 2 : r <= 5 ? 5 : 10) * base;
+}
+
+// series: [{nombre, color, valores}], xs: posiciones, marca: {x, y, texto}
+function dibujar(caja, { xs, series, ejeX, pasoX, tituloX, descripcion, marca }) {
+  const W = caja.clientWidth;
+  if (!W) return;
+  const H = 290, m = { i: 74, d: 16, s: 24, b: 44 };
+  const xMax = xs[xs.length - 1];
+  const yDato = Math.max(...series.flatMap(s => s.valores), 1);
+  const py = pasoBonito(yDato, 4), yMax = Math.ceil(yDato / py - 1e-9) * py;
+  const X = v => m.i + v / xMax * (W - m.i - m.d), Y = v => H - m.b - v / yMax * (H - m.s - m.b);
+  let g = "";
+  for (let k = 0; k <= Math.round(yMax / py); k++) {
+    const y = Y(k * py);
+    g += `<line x1="${m.i}" x2="${W - m.d}" y1="${y}" y2="${y}" stroke="${k ? "#e3e9ed" : "#80919c"}"/><text x="${m.i - 8}" y="${y + 4}" text-anchor="end">${solesCorto(k * py)}</text>`;
+  }
+  const px = pasoX || Math.max(1, pasoBonito(xMax, W < 480 ? 4 : 6));
+  for (let v = 0; v <= xMax + 1e-9; v += px) g += `<text x="${X(v)}" y="${H - m.b + 18}" text-anchor="middle">${numero(v, 0)}</text>`;
+  g += `<text x="${(m.i + W - m.d) / 2}" y="${H - 6}" text-anchor="middle">${tituloX}</text>`;
+  for (const s of series) g += `<path d="M${xs.map((x, k) => X(x).toFixed(1) + " " + Y(s.valores[k]).toFixed(1)).join("L")}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
+  if (marca) g += `<line x1="${X(marca.x)}" x2="${X(marca.x)}" y1="${Y(marca.y)}" y2="${H - m.b}" stroke="#526570" stroke-dasharray="4 4"/><circle cx="${X(marca.x)}" cy="${Y(marca.y)}" r="5" fill="#14252f" stroke="#fff" stroke-width="2"/><text x="${X(marca.x) - 10}" y="${Y(marca.y) - 10}" text-anchor="end" style="fill:#14252f;font-weight:600">${marca.texto}</text>`;
+  g += `<g class="guia" visibility="hidden"><line y1="${m.s}" y2="${H - m.b}" stroke="#526570"/>${series.map(s => `<circle r="4" fill="${s.color}" stroke="#fff" stroke-width="2"/>`).join("")}</g>`;
+  caja.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${descripcion}">${g}</svg><div class="globo" hidden></div>`;
+
+  const svg = caja.firstChild, guia = svg.querySelector(".guia"), globo = caja.lastChild;
+  svg.onpointermove = ev => {
+    const x = (ev.clientX - svg.getBoundingClientRect().left - m.i) / (W - m.i - m.d) * xMax;
+    let k = 0;
+    xs.forEach((v, j) => { if (Math.abs(v - x) < Math.abs(xs[k] - x)) k = j; });
+    const cx = X(xs[k]);
+    guia.setAttribute("visibility", "visible");
+    guia.firstChild.setAttribute("x1", cx); guia.firstChild.setAttribute("x2", cx);
+    guia.querySelectorAll("circle").forEach((c, j) => { c.setAttribute("cx", cx); c.setAttribute("cy", Y(series[j].valores[k])); });
+    globo.innerHTML = `<b>${ejeX(xs[k])}</b><br>` + series.map(s => `${s.nombre}: ${soles(s.valores[k])}`).join("<br>");
+    globo.hidden = false;
+    const a = globo.offsetWidth;
+    globo.style.left = Math.max(0, Math.min(W - a, cx > W / 2 ? cx - a - 12 : cx + 12)) + "px";
+  };
+  svg.onpointerleave = () => { guia.setAttribute("visibility", "hidden"); globo.hidden = true; };
+}
+const leyenda = series => '<div class="leyenda">' + series.map(s => `<span><i style="background:${s.color}"></i>${s.nombre}</span>`).join("") + "</div>";
+const AZUL = "#2563eb", NARANJA = "#d97706";
+
+/* ---------- Calculadoras ---------- */
+function prestamo() {
+  const monto = leer("p-monto", { min: 1 }), tea = leer("p-tea", { max: 1000 }), meses = leer("p-meses", { mayorQueCero: true, max: 480, entero: true });
+  if ([monto, tea, meses].includes(null)) return pendiente("prestamo");
+  const r = calcularPrestamo(redondear(monto), tea, meses);
+  salida("prestamo").innerHTML = principal("Cuota mensual", soles(r.cuota)) +
+    datos([["Intereses totales", soles(r.intereses)], ["Total que pagarás", soles(r.total)], ["Tasa mensual (TEM)", numero(r.i * 100, 4) + " %"]]) +
+    `<p class="frase">Por cada S/ 100 que te prestan, devuelves ${soles(r.total / monto * 100)}.</p><h3>Cronograma de pagos</h3>` +
+    tabla("Cronograma de pagos", ["Mes", "Cuota", "Interés", "Amortización", "Saldo"], r.filas.map(f => [f.mes, soles(f.cuota), soles(f.interes), soles(f.amortizacion), soles(f.saldo)])) +
+    '<p class="nota" style="margin:8px 0 0">La última cuota puede variar unos céntimos por el redondeo.</p>';
+}
+
+function equilibrio() {
+  const fijos = leer("e-fijos", { mayorQueCero: true }), precio = leer("e-precio", { mayorQueCero: true }), variable = leer("e-variable");
+  if ([fijos, precio, variable].includes(null)) return pendiente("equilibrio");
+  if (precio <= variable) {
+    mostrarError($("e-precio"), "Debe ser mayor que el costo variable. Si no, pierdes en cada venta.");
+    return pendiente("equilibrio");
+  }
+  const r = calcularEquilibrio(fijos, precio, variable);
+  const xs = Array.from({ length: 41 }, (_, k) => r.exacto * 2 * k / 40);
+  const series = [{ nombre: "Ingresos", color: AZUL, valores: xs.map(u => u * precio) }, { nombre: "Costos totales", color: NARANJA, valores: xs.map(u => fijos + u * variable) }];
+  salida("equilibrio").innerHTML = principal("Debes vender como mínimo", plural(r.unidades, "unidad", "unidades")) +
+    datos([["Ventas mínimas", soles(r.ventas)], ["Margen por unidad", soles(r.margen)], ["Margen sobre el precio", porcentaje(r.margen / precio * 100)]]) +
+    `<p class="frase">Cada unidad vendida deja ${soles(r.margen)} para cubrir los costos fijos. Cuando están cubiertos, ese margen pasa a ser ganancia.</p><h3>Ingresos y costos según lo que vendes</h3>` +
+    leyenda(series) + '<div class="grafico"></div>';
+  dibujar(salida("equilibrio").querySelector(".grafico"), {
+    xs, series, tituloX: "Unidades vendidas", ejeX: u => numero(u, Number.isInteger(redondear(u)) ? 0 : 1) + " unidades",
+    descripcion: `Los ingresos igualan a los costos en ${plural(r.unidades, "unidad", "unidades")}`,
+    marca: { x: r.exacto, y: r.exacto * precio, texto: "Equilibrio" }
+  });
+}
+
+let anios = 0;
+function agregarAnio(valor) {
+  anios++;
+  const d = document.createElement("div");
+  d.className = "campo";
+  d.innerHTML = `<label for="v-f${anios}">Flujo neto del año ${anios} (S/)</label><input id="v-f${anios}" type="number" inputmode="text" step="any">`;
+  d.lastChild.value = valor;
+  $("flujos").append(d);
+}
+
+function van() {
+  $("quitar").disabled = anios <= 1; $("agregar").disabled = anios >= 20;
+  const inversion = leer("v-inversion", { mayorQueCero: true }), tasa = leer("v-tasa", { max: 1000 });
+  const flujos = Array.from({ length: anios }, (_, k) => leer("v-f" + (k + 1), { min: -1e9 }));
+  if (inversion === null || tasa === null || flujos.includes(null)) return pendiente("van");
+  const todos = [-inversion, ...flujos], t = tasa / 100, v = redondear(calcularVAN(t, todos)), tir = calcularTIR(todos);
+  const textoTIR = tir.length === 1 ? porcentaje(tir[0] * 100) : tir.length ? "Hay varias" : "No existe";
+  let frase = v > 0 ? `<b class="si">Crea valor.</b> Recuperas la inversión, cubres el ${porcentaje(tasa)} anual que exiges y te quedan ${soles(v)} a valor de hoy.`
+    : v < 0 ? `<b class="no">No crea valor.</b> Con una exigencia de ${porcentaje(tasa)} anual, te faltan ${soles(-v)} a valor de hoy.`
+    : `<b>Queda en equilibrio.</b> Rinde justo el ${porcentaje(tasa)} anual que exiges.`;
+  if (tir.length > 1) frase += ` Los flujos cambian de signo más de una vez y hay ${tir.length} TIR (${tir.map(x => porcentaje(x * 100)).join(", ")}). Decide con el VAN.`;
+  if (!tir.length) frase += " Ninguna tasa hace que el VAN sea cero, así que no hay TIR.";
+  let acumulado = 0;
+  salida("van").innerHTML = principal("Valor actual neto (VAN)", soles(v)) +
+    datos([["TIR anual", textoTIR], ["Tasa exigida", porcentaje(tasa)], ["Suma de flujos sin descontar", soles(flujos.reduce((a, b) => a + b, 0))]]) +
+    `<p class="frase">${frase}</p><h3>Cómo se llega al VAN</h3>` +
+    tabla("Flujos descontados", ["Año", "Flujo", "Valor de hoy", "Acumulado"], todos.map((f, k) => {
+      const hoy = f / Math.pow(1 + t, k); acumulado += hoy;
+      return [k, soles(f), soles(hoy), soles(acumulado)];
+    }));
+}
+
+function ahorro() {
+  const inicial = leer("a-inicial"), aporte = leer("a-aporte"), tasa = leer("a-tasa", { max: 1000 }), n = leer("a-anios", { mayorQueCero: true, max: 50, entero: true });
+  if ([inicial, aporte, tasa, n].includes(null)) return pendiente("ahorro");
+  if (inicial + aporte === 0) { mostrarError($("a-aporte"), "Escribe un monto inicial o un aporte mayor que 0."); return pendiente("ahorro"); }
+  const p = calcularAhorro(inicial, aporte, tasa, n), fin = p[p.length - 1];
+  const series = [{ nombre: "Total con intereses", color: AZUL, valores: p.map(x => x.saldo) }, { nombre: "Lo que aportaste", color: NARANJA, valores: p.map(x => x.aportado) }];
+  salida("ahorro").innerHTML = principal(`Tendrás en ${plural(n, "año", "años")}`, soles(fin.saldo)) +
+    datos([["Total aportado", soles(fin.aportado)], ["Intereses ganados", soles(fin.saldo - fin.aportado)]]) +
+    "<h3>Crecimiento de tu ahorro</h3>" + leyenda(series) + '<div class="grafico"></div><h3>Resumen por año</h3>' +
+    tabla("Resumen por año", ["Año", "Aportado", "Intereses", "Total"], p.filter(x => x.mes % 12 === 0).map(x => [x.mes / 12, soles(x.aportado), soles(x.saldo - x.aportado), soles(x.saldo)]));
+  dibujar(salida("ahorro").querySelector(".grafico"), {
+    xs: p.map(x => x.mes / 12), series, tituloX: "Años",
+    ejeX: a => { const mes = Math.round(a * 12); return mes % 12 ? "Mes " + mes : "Año " + mes / 12; },
+    descripcion: `En ${n} años el ahorro llega a ${soles(fin.saldo)}, con ${soles(fin.aportado)} aportados`
+  });
+}
+
+/* ---------- Pestañas y eventos ---------- */
+const calculadoras = { prestamo, equilibrio, van, ahorro };
+const pestanas = [...document.querySelectorAll("[role=tab]")];
+let activa = "prestamo";
+
+function abrir(id, enfocar) {
+  activa = id;
+  pestanas.forEach(t => {
+    const si = t.getAttribute("aria-controls") === id;
+    t.setAttribute("aria-selected", si); t.tabIndex = si ? 0 : -1;
+    $(t.getAttribute("aria-controls")).hidden = !si;
+    if (si && enfocar) t.focus();
+  });
+  calculadoras[id]();
+}
+pestanas.forEach((t, k) => {
+  t.onclick = () => abrir(t.getAttribute("aria-controls"));
+  t.onkeydown = ev => {
+    const paso = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
+    if (paso) { ev.preventDefault(); abrir(pestanas[(k + paso + pestanas.length) % pestanas.length].getAttribute("aria-controls"), true); }
+  };
+});
+document.querySelectorAll("form").forEach(f => {
+  f.oninput = () => calculadoras[activa]();
+  f.onsubmit = ev => ev.preventDefault();
+});
+$("agregar").onclick = () => { agregarAnio(4000); van(); $("v-f" + anios).focus(); };
+$("quitar").onclick = () => { if (anios > 1) { $("flujos").lastChild.remove(); anios--; van(); } };
+let ancho = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== ancho) { ancho = innerWidth; calculadoras[activa](); } });
+
+[3500, 4000, 4500, 5000].forEach(agregarAnio);
+abrir("prestamo");
+</script>
+</body>
+</html>
